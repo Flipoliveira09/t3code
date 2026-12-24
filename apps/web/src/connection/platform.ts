@@ -46,7 +46,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { APP_VERSION } from "../branding";
 import { getClientLabs, getClientTelemetryTier } from "../cloud/publicConfig";
-import { fetchSessionState } from "../environments/primary/auth";
+import { requestSessionState } from "../environments/primary/auth";
 import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import {
@@ -467,8 +467,8 @@ const layerCapabilities = Layer.effectContext(
     const primaryAuth = ClientCapabilities.PrimaryEnvironmentAuth.of({
       bearerToken: Effect.tryPromise({
         try: async () => {
-          // Replaces the token first when the server no longer accepts it.
-          if (window.desktopBridge !== undefined) await fetchSessionState();
+          // Replaces a token the server no longer accepts. The attempt itself reports a server that is down.
+          if (window.desktopBridge !== undefined) await requestSessionState().catch(() => null);
           return readDesktopPrimaryBearerToken();
         },
         catch: (cause) =>
