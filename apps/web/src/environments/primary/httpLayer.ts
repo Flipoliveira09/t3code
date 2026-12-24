@@ -1,6 +1,7 @@
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -31,24 +32,27 @@ function parseUrl(url: string): URL | undefined {
   }
 }
 
-// The session endpoint answers an expired bearer with 200 authenticated:false, not 401.
-// Reading the body here is safe: the response caches it for the caller.
-const isRejected = (response: HttpClientResponse.HttpClientResponse) =>
-  response.status === 401
-    ? Effect.succeed(true)
-    : response.status === 200 &&
-        parseUrl(response.request.url)?.pathname.endsWith("/api/auth/session")
-      ? response.json.pipe(
-          Effect.map(
-            (body) =>
-              typeof body === "object" &&
-              body !== null &&
-              "authenticated" in body &&
-              body.authenticated === false,
-          ),
-          Effect.orElseSucceed(() => false),
-        )
-      : Effect.succeed(false);
+const CREDENTIAL_EXCHANGE_PATH = /\/(?:oauth\/token|api\/auth\/browser-session)(?:\?|$)/;
+
+// Connect routes also answer 401 for a rejected relay credential, and credential exchanges for a
+// bad pairing code. Refreshing then would replace a healthy session and close its socket.
+// The session endpoint answers an expired bearer with 200 authenticated:false instead.
+const isBearerRejected = (response: HttpClientResponse.HttpClientResponse) => {
+  const { status, request } = response;
+  const isRejection =
+    status === 401 && !CREDENTIAL_EXCHANGE_PATH.test(request.url)
+      ? Predicate.isTagged("EnvironmentAuthInvalidError")
+      : status === 200 && parseUrl(request.url)?.pathname.endsWith("/api/auth/session")
+        ? (body: unknown) =>
+            Predicate.hasProperty(body, "authenticated") && body.authenticated === false
+        : undefined;
+  return isRejection === undefined
+    ? Effect.succeed(false)
+    : response.json.pipe(
+        Effect.map(isRejection),
+        Effect.orElseSucceed(() => false),
+      );
+};
 
 function withPrimaryBearerToken(client: HttpClient.HttpClient): HttpClient.HttpClient {
   const loadBearerToken = (
@@ -72,12 +76,16 @@ function withPrimaryBearerToken(client: HttpClient.HttpClient): HttpClient.HttpC
             ? HttpClientRequest.bearerToken(request, bearerToken)
             : request;
           const response = yield* client.execute(authorizedRequest);
-          if (!bearerToken || request.body._tag === "Stream" || !(yield* isRejected(response))) {
+          if (
+            !bearerToken ||
+            request.body._tag === "Stream" ||
+            !(yield* isBearerRejected(response))
+          ) {
             return response;
           }
           const refreshedToken = yield* loadBearerToken(request, () =>
             refreshDesktopPrimaryBearerToken(bearerToken),
-          );
+          ).pipe(Effect.orElseSucceed(() => null));
           if (!refreshedToken || refreshedToken === bearerToken) {
             return response;
           }
