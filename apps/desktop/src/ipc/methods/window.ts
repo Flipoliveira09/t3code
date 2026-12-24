@@ -4,7 +4,6 @@ import {
   ContextMenuSource,
   DesktopAppBrandingSchema,
   DesktopEnvironmentBootstrapSchema,
-  DesktopLocalEnvironmentBearerTokenOptionsSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
   PickedThemeFileSchema,
@@ -266,14 +265,15 @@ function extractWslDistroFromEnvironmentId(envId: string): string | null {
 
 export const getLocalEnvironmentBearerToken = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL,
-  payload: Schema.UndefinedOr(DesktopLocalEnvironmentBearerTokenOptionsSchema),
+  payload: Schema.UndefinedOr(Schema.String),
   result: Schema.String,
-  handler: Effect.fn("desktop.ipc.window.getLocalEnvironmentBearerToken")(function* (options) {
-    const localAuth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
-    return options?.rejectedToken !== undefined
-      ? yield* localAuth.refreshBearerToken(options.rejectedToken)
-      : yield* localAuth.getBearerToken;
-  }),
+  handler: Effect.fn("desktop.ipc.window.getLocalEnvironmentBearerToken")(
+    function* (rejectedToken) {
+      const localAuth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
+      if (rejectedToken !== undefined) yield* localAuth.forgetBearerToken(rejectedToken);
+      return yield* localAuth.getBearerToken;
+    },
+  ),
 });
 
 // Ask the distro: its automount root is configurable, so /mnt/<drive> is only the default.

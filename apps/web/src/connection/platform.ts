@@ -46,6 +46,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { APP_VERSION } from "../branding";
 import { getClientLabs, getClientTelemetryTier } from "../cloud/publicConfig";
+import { fetchSessionState } from "../environments/primary/auth";
 import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import {
@@ -466,11 +467,9 @@ const layerCapabilities = Layer.effectContext(
     const primaryAuth = ClientCapabilities.PrimaryEnvironmentAuth.of({
       bearerToken: Effect.tryPromise({
         try: async () => {
-          if (!(await readDesktopPrimaryBearerToken())) return null;
-          const primary = readPrimaryEnvironmentTarget();
-          return primary?.source === "desktop-managed"
-            ? PrimaryEnvironmentHttpLayer.bindDesktopPrimaryBearerHandle(primary.target.httpBaseUrl)
-            : null;
+          // Replaces the token first when the server no longer accepts it.
+          if (window.desktopBridge !== undefined) await fetchSessionState();
+          return readDesktopPrimaryBearerToken();
         },
         catch: (cause) =>
           new ConnectionTransientError({
