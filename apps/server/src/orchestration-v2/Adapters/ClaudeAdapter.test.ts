@@ -773,7 +773,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(nonblocking({ MCP_CONNECTION_NONBLOCKING: "1" }, true), "1");
   });
 
-  it("starts only delegated Claude threads without Artifact tools, unless the environment sets them", () => {
+  it("starts main Claude threads with Artifact tools and delegated ones without, unless the environment sets them", () => {
     const rootThreadId = ThreadId.make("parent");
     const main = {
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId },
@@ -789,7 +789,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       environment: NodeJS.ProcessEnv,
       appThread: Parameters<typeof ClaudeAdapter.claudeQueryEnvironment>[1],
     ) => ClaudeAdapter.claudeQueryEnvironment(environment, appThread, undefined);
-    assert.deepEqual(environmentFor({}, main), {});
+    assert.deepEqual(environmentFor({}, main), { CLAUDE_CODE_ARTIFACT: "1" });
+    assert.deepEqual(environmentFor({ CLAUDE_CODE_ARTIFACT: "0" }, main), {
+      CLAUDE_CODE_ARTIFACT: "0",
+    });
     assert.deepEqual(environmentFor({}, child), { CLAUDE_CODE_ARTIFACT: "0" });
     assert.deepEqual(environmentFor({ CLAUDE_CODE_ARTIFACT: "1" }, child), {
       CLAUDE_CODE_ARTIFACT: "1",
@@ -2353,6 +2356,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         );
         assert.deepStrictEqual((yield* opened()).env, {
           PATH: "/usr/bin",
+          CLAUDE_CODE_ARTIFACT: "1",
           CLAUDE_CODE_ENABLE_CFC: "1",
         });
         assert.deepStrictEqual(sharedEnv, { PATH: "/usr/bin" });

@@ -12,6 +12,7 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import packageJson from "../../../package.json" with { type: "json" };
 import { parseGitfileTarget } from "../../project/worktreeContainer.ts";
 import { readClaudeSettingsEnv } from "./ClaudeSkills.ts";
 
@@ -81,6 +82,8 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
 ) {
   const baseEnvironment: NodeJS.ProcessEnv = {
     ...hostEnvironment,
+    // The Agent SDK's way for an app to name itself in Claude's User-Agent.
+    CLAUDE_AGENT_SDK_CLIENT_APP: `t3-code/${packageJson.version}`,
     // Undocumented. Without it Claude Code does not declare MCP Apps support to MCP servers, and
     // servers that check for it leave out their app-only tools.
     CLAUDE_CODE_MCP_APPS_HOST: "1",

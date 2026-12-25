@@ -2856,19 +2856,19 @@ export function claudeQueryEnvironment(
       ? subagentPromptCacheTtl
       : undefined;
   const blockingMcpConnect = resume && environment.MCP_CONNECTION_NONBLOCKING === undefined;
-  // The Artifact tools cost a child about 8k tokens per request, and its parent can publish for it.
+  // Claude Code leaves its Artifact tools off under the Agent SDK's entrypoint, so a main thread asks
+  // for them. They cost about 8k tokens per request, and a child's parent can publish for it.
   // Windows reads names in any case, so any spelling is the user's choice.
-  const withoutArtifacts =
-    isDelegatedAppThread(appThread) &&
-    !Object.keys(environment).some((name) => name.toUpperCase() === "CLAUDE_CODE_ARTIFACT");
-  if (promptCacheTtl === undefined && !blockingMcpConnect && !withoutArtifacts) {
-    return environment;
-  }
+  const artifactsChosen = Object.keys(environment).some(
+    (name) => name.toUpperCase() === "CLAUDE_CODE_ARTIFACT",
+  );
   return {
     ...environment,
     ...(promptCacheTtl === undefined ? {} : { CLAUDE_CODE_PROMPT_CACHE_TTL: promptCacheTtl }),
     ...(blockingMcpConnect ? { MCP_CONNECTION_NONBLOCKING: "0" } : {}),
-    ...(withoutArtifacts ? { CLAUDE_CODE_ARTIFACT: "0" } : {}),
+    ...(artifactsChosen
+      ? {}
+      : { CLAUDE_CODE_ARTIFACT: isDelegatedAppThread(appThread) ? "0" : "1" }),
   };
 }
 
